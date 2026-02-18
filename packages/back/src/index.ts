@@ -65,7 +65,7 @@ app.get("/api/chart", async (req, res, next) => {
   }
 })
 
-app.post("/api/events", async (req, res) => {
+app.post("/api/events", async (req, res, next) => {
   const parsedBody = createEventBodySchema.safeParse(req.body)
   if (!parsedBody.success) {
     return res.status(400).json({
@@ -74,13 +74,24 @@ app.post("/api/events", async (req, res) => {
     })
   }
 
-  return res.status(501).json({
-    message:
-      "TODO exercise: implement event creation using the Event model and return the created event.",
-  })
+  try {
+    const { orgId, title, date, notes } = parsedBody.data
+
+    const response = await prisma.event.create({
+      data: {
+        orgId,
+        title,
+        date,
+        notes,
+      },
+    })
+    return res.status(201).json(response)
+  } catch (error) {
+    next(error)
+  }
 })
 
-app.patch("/api/events/:eventId", async (req, res) => {
+app.patch("/api/events/:eventId", async (req, res, next) => {
   const { eventId } = req.params
   if (!eventId) {
     return res.status(400).json({ message: "Missing eventId path param." })
@@ -94,15 +105,31 @@ app.patch("/api/events/:eventId", async (req, res) => {
     })
   }
 
-  return res.status(501).json({
-    message:
-      "TODO exercise: implement event update using the Event model and return the updated event.",
-  })
+  try {
+    const { title, date, notes } = parsedBody.data
+
+    const response = await prisma.event.update({
+      where: { id: eventId },
+      data: {
+        title,
+        date,
+        notes,
+      },
+    })
+    return res.status(200).json(response)
+  } catch (error) {
+    next(error)
+  }
 })
 
 app.use(
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  (error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  (
+    error: unknown,
+    _req: express.Request,
+    res: express.Response,
+    _next: express.NextFunction,
+  ) => {
     if (error instanceof Error) {
       return res.status(500).json({ message: error.message })
     }

@@ -11,8 +11,11 @@ import {
   Table,
   Text,
   Title,
+  Modal,
+  TextInput,
+  Textarea,
 } from "@mantine/core"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import {
   Bar,
   BarChart,
@@ -23,9 +26,22 @@ import {
   XAxis,
   YAxis,
 } from "recharts"
-
 import { QueryWrapper } from "./QueryWrapper"
-import { useChartQuery } from "./queries"
+import {
+  useChartQuery,
+  useCreateEventMutation,
+  useUpdateEventMutation,
+} from "./queries"
+
+import { useForm } from "@mantine/form"
+import { zodResolver } from "mantine-form-zod-resolver"
+import { z } from "zod"
+
+const eventFormSchema = z.object({
+  title: z.string().min(1).max(120),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  notes: z.string().max(800).optional(),
+})
 
 const ORG_ID = "org_demo"
 
@@ -39,11 +55,33 @@ export const EventChartExercisePage = () => {
   const query = useChartQuery(ORG_ID)
 
   const [eventToEdit, setEventToEdit] = useState<EventItem | null>(null)
+  const [createDate, setCreateDate] = useState<string | null>(null)
+
+  const createMutation = useCreateEventMutation(ORG_ID)
+  const updateMutation = useUpdateEventMutation(ORG_ID)
+
+  const editForm = useForm({
+    validate: zodResolver(eventFormSchema),
+    initialValues: { title: "", date: "", notes: "" },
+  })
+
+  const createForm = useForm({
+    validate: zodResolver(eventFormSchema),
+    initialValues: { title: "", date: createDate ?? "", notes: "" },
+  })
 
   const openEditFlow = (event: EventItem) => {
     setEventToEdit(event)
-    // TODO: Open a modal / form pre-filled with this event's data.
+    editForm.setValues({
+      title: event.title,
+      date: event.date,
+      notes: event.notes ?? "",
+    })
   }
+
+  useEffect(() => {
+    if (createDate) createForm.setFieldValue("date", createDate)
+  }, [createDate])
 
   return (
     <QueryWrapper
@@ -114,7 +152,7 @@ export const EventChartExercisePage = () => {
                     <YAxis />
                     <Tooltip />
                     <Bar
-                      onClick={(e) => console.log(e)}
+                      onClick={(data: any) => setCreateDate(data.date)}
                       type="monotone"
                       dataKey="value"
                       strokeWidth={2}
@@ -125,7 +163,7 @@ export const EventChartExercisePage = () => {
                         x={event.date}
                         y={value}
                         r={6}
-                        onClick={() => console.log("coucou")}
+                        onClick={() => openEditFlow(event)}
                       />
                     ))}
                   </BarChart>
@@ -172,22 +210,79 @@ export const EventChartExercisePage = () => {
                 )}
               </Stack>
             </Card>
+            <Modal
+              opened={eventToEdit !== null}
+              onClose={() => {
+                setEventToEdit(null)
+                editForm.reset()
+              }}
+              title="Edit event"
+            >
+              <form
+                onSubmit={editForm.onSubmit((values) => {
+                  updateMutation.mutate(
+                    { eventId: eventToEdit!.id, orgId: ORG_ID, ...values },
+                    {
+                      onSuccess: () => {
+                        setEventToEdit(null)
+                        editForm.reset()
+                      },
+                    },
+                  )
+                })}
+              >
+                <TextInput label="Title" {...editForm.getInputProps("title")} />
+                <TextInput label="Date" {...editForm.getInputProps("date")} />
+                <Textarea label="Notes" {...editForm.getInputProps("notes")} />
+                <Button
+                  type="submit"
+                  mt="sm"
+                  loading={updateMutation.isPending}
+                >
+                  Save
+                </Button>
+              </form>
+            </Modal>
 
-            {/* ----------------------------------------------------------
-                TODO: Add create-event and edit-event modals here.
-
-                Suggested approach:
-                - Use Mantine <Modal> for dialogs
-                - Use @mantine/form with zod validation for the form
-                - Fields: title (string, required), date (YYYY-MM-DD), notes (optional)
-                - Wire forms to your mutation hooks from queries.ts
-                - Close the modal and refresh chart data on success
-                - Show error feedback on failure
-
-                Useful packages (already installed):
-                  @mantine/core, @mantine/form, @mantine/hooks,
-                  mantine-form-zod-resolver, zod
-                ---------------------------------------------------------- */}
+            <Modal
+              opened={createDate !== null}
+              onClose={() => {
+                setCreateDate(null)
+                createForm.reset()
+              }}
+              title="Create event"
+            >
+              <form
+                onSubmit={createForm.onSubmit((values) => {
+                  createMutation.mutate(
+                    { orgId: ORG_ID, ...values },
+                    {
+                      onSuccess: () => {
+                        setCreateDate(null)
+                        createForm.reset()
+                      },
+                    },
+                  )
+                })}
+              >
+                <TextInput
+                  label="Title"
+                  {...createForm.getInputProps("title")}
+                />
+                <TextInput label="Date" {...createForm.getInputProps("date")} />
+                <Textarea
+                  label="Notes"
+                  {...createForm.getInputProps("notes")}
+                />
+                <Button
+                  type="submit"
+                  mt="sm"
+                  loading={createMutation.isPending}
+                >
+                  Save
+                </Button>
+              </form>
+            </Modal>
           </Stack>
         )
       }}
